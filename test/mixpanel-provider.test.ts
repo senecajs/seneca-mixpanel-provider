@@ -1,6 +1,10 @@
 /* Copyright © 2022 Seneca Project Contributors, MIT License. */
 
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+
 import * as Http from 'http'
+import * as Path from 'path'
 
 
 
@@ -10,7 +14,11 @@ const SenecaMsgTest = require('seneca-msg-test')
 import MixpanelProvider from '../src/mixpanel-provider'
 import MixpanelProviderDoc from '../src/MixpanelProvider-doc'
 
-const BasicMessages = require('./basic.messages.js')
+// npm test runs this file compiled, from dist-test/test. The fixture files
+// stay in test/.
+const TEST_DIR = Path.join(__dirname, '..', '..', 'test')
+
+const BasicMessages = require(Path.join(TEST_DIR, 'basic.messages.js'))
 
 
 // The tests make no call to Mixpanel. The env plugin needs the project key,
@@ -26,13 +34,13 @@ process.env.MIXPANEL_PROJECTTOKEN ??= 'test-projecttoken'
 describe('mixpanel-provider', () => {
 
   test('happy', async () => {
-    expect(MixpanelProvider).toBeDefined()
-    expect(MixpanelProviderDoc).toBeDefined()
+    assert.notEqual(MixpanelProvider, undefined)
+    assert.notEqual(MixpanelProviderDoc, undefined)
 
     const seneca = await makeSeneca()
 
-    expect(await seneca.post('sys:provider,provider:mixpanel,get:info'))
-      .toMatchObject({
+    assert.partialDeepStrictEqual(
+      await seneca.post('sys:provider,provider:mixpanel,get:info'), {
         ok: true,
         name: 'mixpanel',
       })
@@ -60,7 +68,7 @@ describe('mixpanel-provider', () => {
       const sdk = seneca.export('MixpanelProvider/sdk')()
 
       // Fail here rather than send an event to Mixpanel.
-      expect(sdk.config).toMatchObject({
+      assert.partialDeepStrictEqual(sdk.config, {
         host: '127.0.0.1', port: mock.port, protocol: 'http'
       })
 
@@ -71,15 +79,17 @@ describe('mixpanel-provider', () => {
         sdk.track('test-event', { distinct_id: 'user0', mark: 'm0' },
           (err: any) => err ? reject(err) : resolve()))
 
-      expect(mock.events).toEqual([{
+      assert.equal(mock.events.length, 1)
+      const { properties, ...event } = mock.events[0]
+      assert.deepEqual(event, {
         path: '/track',
         event: 'test-event',
-        properties: expect.objectContaining({
-          distinct_id: 'user0',
-          mark: 'm0',
-          token,
-        }),
-      }])
+      })
+      assert.partialDeepStrictEqual(properties, {
+        distinct_id: 'user0',
+        mark: 'm0',
+        token,
+      })
 
       await seneca.close()
     }
@@ -122,7 +132,7 @@ async function makeSeneca(options?: any) {
     .use('@seneca/entity')
     .use('@seneca/env', {
       // debug: true,
-      file: [__dirname + '/local-env.js;?'],
+      file: [TEST_DIR + '/local-env.js;?'],
       var: {
         $MIXPANEL_PROJECTKEY: String,
         $MIXPANEL_PROJECTSECRET: String,
